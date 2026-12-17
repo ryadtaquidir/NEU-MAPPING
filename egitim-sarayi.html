@@ -47,7 +47,37 @@
         .clear-destination { margin-left: .5rem; cursor: pointer; }
 
     </style>
-<link rel="icon" href="assets/pin.svg"><link rel="stylesheet" href="assets/design.css"></head>
+<link rel="icon" href="assets/pin.svg"><link rel="stylesheet" href="assets/design.css"><style>
+.viewer #plan .floor-map{min-width:0;width:100%;touch-action:auto}
+.viewer #plan:before{display:none}
+.viewer #plan.zoom .floor-map{min-width:max(830px,160%)}
+#map-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;align-items:center}
+#map-tools button{padding:10px 14px}
+#map-tools a{text-decoration:underline;color:var(--wine);font-size:14px}
+#qr-summary{background:#f9edf1;border-radius:12px;padding:12px 16px;color:#77102c;font-size:15px}
+#qr-summary a{display:block;text-decoration:underline;font-weight:bold}
+</style><style>
+[hidden]{display:none!important}
+#pdr-panel{padding:16px;border:1px solid #e8dfe3;border-radius:18px;margin:16px 0;background:#fffafb;scroll-margin:10px}
+#pdr-panel p{font-size:13px}
+#pdr-panel .metrics,#pdr-panel .actions{display:flex;gap:7px;margin:12px 0}
+#pdr-panel .metrics div{background:white;border:1px solid #eedfe5;flex:1;min-width:0;text-align:center;border-radius:10px;padding:10px 0}
+#pdr-panel .metrics strong{color:var(--wine);font-size:clamp(14px,4vw,22px)}
+#pdr-panel .metrics p{margin:0;font-size:12px}
+.actions button{flex:1;padding:12px 4px;font-size:13px}
+#pdr-stop{background:white;color:var(--wine);border:1px solid var(--wine)}
+#pdr-panel details{font-size:14px;margin:10px 0}
+#pdr-panel summary{cursor:pointer;color:var(--wine);font-weight:bold}
+#neu-guidance{font-size:14px}
+#neu-floor-summary{font-size:13px;color:var(--wine)}
+#neu-floor-message{display:block;margin:4px 0}
+#neu-instruction{display:block;font-size:17px;margin-top:8px}
+#neu-nav-state{padding:8px;margin-top:6px;border-radius:8px}
+#neu-arrival-actions button{margin:6px 6px 0 0}
+#neu-finish{background:#116344}
+#neu-correct-id{width:100%;margin:8px 0}
+#qr-summary a{margin-top:5px}
+</style></head>
 <body>
     <header><div class="wrap bar"><a class="brand" href="index.html"><img src="assets/pin.svg" alt="">NEU <span>Maps</span></a><nav><a href="index.html">Home</a><a href="buildings.html">Buildings</a><a href="about.html">About</a></nav><a class="btn" href="egitim-sarayi.html"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l6-3 6 3 6-3v17l-6 3-6-3-6 3z M9 2v17 M15 5v17"/></svg> Open map</a></div></header>
 
@@ -78,6 +108,7 @@
                 <button type="button" class="floor-btn" data-floor="3">Third Floor</button>
             </div>
 
+            <div id="map-tools"><button type="button" id="zoom-map" aria-pressed="false">Zoom in</button></div>
             <div id="plan" class="map-container">
                 <object id="floor-map" class="floor-map"
                         data="maps/egitim-sarayi/floor-0.svg"
@@ -95,12 +126,12 @@
                 <div class="position-actions">
                     <button type="button" id="show-my-position" disabled>Show my checkpoint on map</button>
                 </div>
-                <p class="position-explainer">The green YOU marker shows the position supplied by the latest recognized QR link. It is a checkpoint-based position, not continuous GPS or sensor tracking. Blue numbered markers are planned QR locations.</p>
+                <p class="position-explainer">The green YOU marker shows the position supplied by the latest recognized QR link. After you start navigation, the marker estimates movement from steps and compass readings. Blue numbered markers are planned QR locations.</p>
             </section>
 
             <section id="checkpoints" class="checkpoint-section" aria-labelledby="checkpoint-heading">
                 <h3 id="checkpoint-heading">QR checkpoints</h3>
-                <p class="checkpoint-notice">Blue numbered markers show the 20 planned QR locations. Positions are approximate and must be verified on site. Scanning a QR code with the phone camera opens a checkpoint link and sets a known map position. Live movement tracking is not yet connected.</p>
+                <p class="checkpoint-notice">Blue numbered markers show the 20 planned QR locations. Positions are approximate and must be verified on site. Scanning a QR code with the phone camera opens a checkpoint link and sets a known map position. Live movement tracking is experimental; start it after opening a checkpoint.</p>
                 <div class="checkpoint-controls">
                     <label for="show-qr-markers"><input id="show-qr-markers" type="checkbox" checked> Show QR markers on map</label>
                     <span id="checkpoint-count"></span>
@@ -1226,7 +1257,7 @@
             showMyPositionButton.disabled = false;
             const location = `${confirmedPosition.id} — ${confirmedPosition.description}`;
             positionStatus.textContent = confirmedPosition.floor === activeFloor
-                ? `Checkpoint link recognized: ${location}. Green YOU marker placed at this checkpoint on ${floorNames[confirmedPosition.floor]}. This is not live tracking.`
+                ? `Checkpoint link recognized: ${location}. Green YOU marker placed at this checkpoint on ${floorNames[confirmedPosition.floor]}. Start Navigation to enable estimated live tracking.`
                 : `Last checkpoint link: ${location}, ${floorNames[confirmedPosition.floor]}. Select “Show my checkpoint on map” to view the green YOU marker.`;
         }
 
@@ -1240,7 +1271,9 @@
             if (!currentUrl.endsWith(`floor-${activeFloor}.svg`)) return;
             const overlay = svgDocument.createElementNS(svgNS, "g");
             overlay.id = "neu-position-overlay";
-            overlay.setAttribute("transform", `translate(${confirmedPosition.x} ${confirmedPosition.y})`);
+            const live = typeof Positioning !== "undefined" ? Positioning.getPosition() : null;
+            const displayed = live && live.floor === activeFloor && Number.isFinite(live.x) ? live : confirmedPosition;
+            overlay.setAttribute("transform", `translate(${displayed.x} ${displayed.y})`);
             overlay.setAttribute("pointer-events", "none");
             const halo = svgDocument.createElementNS(svgNS, "circle");
             halo.setAttribute("r", "29");
@@ -1598,7 +1631,1503 @@
         if (initialCheckpoint !== null) applyCheckpointLink(initialCheckpoint);
         </script>
 
-    <script src="fixed-routes.js"></script>
+    <script>
+/* fixed-routes.js */
+/* NEU Maps — provisional fixed corridor routes.
+   Coordinates use the 1408 x 1056 plan preview,
+   scaled to SVG units.
+   Routes require on-site verification. */
 
-<footer class="wrap"><span>NEU Maps &nbsp; / &nbsp; Near East University</span><a href="about.html">About this student project <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6h12v12"/></svg></a></footer></body>
-</html>
+(() => {
+    'use strict';
+
+    const scale = 1600 / 1408;
+
+    // Manually defined corridor paths.
+    // No shortest-path algorithm is used.
+
+    const data = [
+        // GROUND FLOOR
+        {
+            root: [400, 450],
+
+            checkpoints: {
+                'G-QR01': [[400,470],[350,470],[280,390],[229,297]],
+                'G-QR02': [[480,450],[480,520]],
+                'G-QR03': [[400,470],[350,470],[315,500],[315,550],[315,650],[350,650]],
+                'G-QR04': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,760],[358,760],[358,805]],
+                'G-QR05': [[790,450]],
+                'G-QR06': [[1045,450]]
+            },
+
+            rooms: {
+                'ES-0-PRINT-CENTRE': [[415,450],[415,432]],
+                '11-D02': [[550,450],[550,432]],
+                'ES-0-D01': [[650,450],[650,432]],
+                'ES-0-D02': [[754,450],[754,432]],
+                'ES-0-D03': [[833,450],[833,469]],
+                'ES-0-D04': [[957,450],[957,429]],
+                'ES-0-D05': [[1084,450],[1084,468]],
+                'ES-0-D06': [[1109,450],[1109,429]],
+                'ES-0-D07': [[1200,450],[1200,429]],
+                'ES-0-D08': [[1220,450],[1220,429]],
+                'ES-0-D09': [[480,450],[480,520],[480,600],[650,600],[650,611]],
+                'ES-0-D10': [[480,450],[480,520],[480,600],[625,600],[625,617]],
+                'ES-0-D11': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,760],[358,760],[358,805],[460,805],[460,790],[470,790]],
+                'ES-0-D12': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,760],[358,760],[358,805],[330,805],[330,825]],
+
+                // Dorana Tourism and Exhibition Hall
+                'ES-0-DORANA': [[400,470],[400,540],[408,540],[408,554]],
+                'ES-0-SERGI': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,760],[410,760],[410,727]],
+
+                // Staff offices
+                'ES-0-OFFICE01': [[400,470],[350,470],[315,500],[315,550],[285,635],[240,635],[221,635]],
+                'ES-0-OFFICE02': [[400,470],[350,470],[315,500],[315,550],[285,635],[240,635],[235,680],[221,680]],
+                'ES-0-OFFICE03': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,735],[240,735],[221,735]],
+                'ES-0-OFFICE04': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,735],[240,735],[235,780],[221,780]],
+
+                // Studios
+                'ES-0-STUDIO01': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,760],[358,760],[358,805],[310,805],[310,875],[290,875],[290,892]],
+                'ES-0-STUDIO02': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,760],[358,760],[358,805],[310,805],[310,875],[255,875],[255,892]],
+                'ES-0-STUDIO03': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,760],[358,760],[358,805],[310,805],[310,875],[235,875],[235,883],[221,883]],
+                'ES-0-STUDIO04': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,760],[358,760],[358,805],[310,805],[310,875],[235,875],[235,868],[221,868]],
+                'ES-0-STUDIO05': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,760],[358,760],[358,805],[310,805],[310,875],[258,875],[258,860]],
+                'ES-0-STUDIO06': [[400,470],[350,470],[315,500],[315,550],[285,650],[285,760],[358,760],[358,805],[310,805],[310,875],[278,875],[278,860]]
+            },
+
+            stairs: 'G-QR05'
+        },
+
+        // FIRST FLOOR
+        {
+            root: [400,490],
+
+            checkpoints: {
+                'F1-QR01': [[490,490],[490,560]],
+                'F1-QR02': [[400,540],[400,690],[350,690]],
+                'F1-QR03': [[784,490]],
+                'F1-QR04': [[1019,490]],
+                'F1-QR05': [[1200,490]]
+            },
+
+            rooms: {
+                'ES-1-D01': [[648,490],[648,475]],
+                'ES-1-D02': [[747,490],[747,475]],
+                'ES-1-D03': [[827,490],[827,506]],
+                'ES-1-D04': [[934,490],[934,469]],
+                'ES-1-D05': [[1055,490],[1055,505]],
+                'ES-1-D06': [[1070,490],[1070,469]],
+                'ES-1-D07': [[1157,490],[1157,469]],
+                'ES-1-D08': [[1177,490],[1177,469]],
+                'ES-1-D09': [[400,540],[400,640],[645,640],[668,648]],
+                'ES-1-D10': [[400,540],[400,640],[630,640],[630,656]],
+                'ES-1-D11': [[400,540],[400,690],[460,690],[460,815],[478,815]],
+                'ES-1-D12': [[400,540],[400,690],[460,690],[460,840],[345,840],[345,862]],
+                'ES-1-D13': [[400,540],[400,690],[460,690],[460,840],[324,840],[324,862]],
+                'ES-1-D14': [[400,540],[400,690],[305,690],[305,775],[289,775]],
+                'ES-1-D15': [[400,540],[400,680],[289,680]]
+            },
+
+            stairs: 'F1-QR03'
+        },
+
+        // SECOND FLOOR
+        {
+            root: [485,433],
+
+            checkpoints: {
+                'F2-QR01': [[485,500]],
+                'F2-QR02': [[485,500],[485,580],[400,580],[400,630],[350,630]],
+                'F2-QR03': [[780,433]],
+                'F2-QR04': [[1021,433]],
+                'F2-QR05': [[1250,433]]
+            },
+
+            rooms: {
+                'ES-2-L04': [[550,433],[550,417]],
+                'ES-2-D01': [[645,433],[645,417]],
+                'ES-2-D02': [[744,433],[744,417]],
+                'ES-2-D03': [[930,433],[930,416]],
+                'ES-2-D04': [[1073,433],[1073,416]],
+                'ES-2-D05': [[1165,433],[1165,416]],
+                'ES-2-D10': [[1184,433],[1184,416]],
+                'E.S.M.-02': [[820,433],[820,450]],
+                'ES-2-D12': [[1058,433],[1058,450]],
+                'ES-2-D06': [[485,500],[485,580],[445,580],[445,765],[464,765]],
+                'ES-2-D07': [[485,500],[485,580],[445,580],[445,780],[329,780],[329,799]],
+                'ES-2-D08': [[485,500],[485,580],[400,580],[400,620],[285,620],[273,613]],
+                'ES-2-D09': [[485,470],[468,470]],
+                'ES-2-D11': [[1225,433],[1225,455]],
+                'ES-2-D13': [[485,500],[485,580],[400,580],[400,615],[360,615],[360,602]],
+                'ES-2-D14': [[485,500],[485,580],[620,580],[620,600]],
+                'ES-2-D15': [[485,500],[485,580],[640,580],[640,590],[655,590]],
+                'ES-2-D16': [[485,500],[485,580],[445,580],[445,780],[308,780],[308,799]],
+                '11-D220': [[485,500],[485,580],[400,580],[400,630],[288,630],[288,712],[273,712]]
+            },
+
+            stairs: 'F2-QR03'
+        },
+
+        // THIRD FLOOR
+        {
+            root: [662,385],
+
+            checkpoints: {
+                'F3-QR01': [[662,333],[470,333],[470,470]],
+                'F3-QR04': [[662,333],[470,333],[470,530]],
+                'F3-QR02': [[750,385]],
+                'F3-QR03': [[973,385]]
+            },
+
+            rooms: {
+                '11-H320': [[662,333],[470,333],[470,355],[460,355]],
+                '11-H346': [[680,385],[680,369]],
+                '11-H328': [[810,385],[810,369]],
+                '11-H329': [[840,385],[840,369]],
+                '11-H330': [[894,385],[894,369]],
+                '11-H331': [[936,385],[936,369]],
+                '11-H332': [[970,385],[970,369]],
+                '11-H333': [[1034,385],[1034,369]],
+                '11-H334': [[1118,385],[1118,369]],
+                '11-H335': [[1135,385],[1135,369]],
+                '11-H344': [[786,385],[786,401]],
+                '11-H343': [[840,385],[840,401]],
+                '11-H342': [[871,385],[871,401]],
+                '11-H341': [[928,385],[928,401]],
+                '11-H340': [[1012,385],[1012,401]],
+                '11-H339': [[1073,385],[1073,401]],
+                '11-H319': [[662,333],[470,333],[470,395],[457,395]],
+                '11-H318': [[662,333],[470,333],[470,470],[436,470]],
+                '11-H317': [[662,333],[470,333],[470,515],[456,515]],
+                '11-H316': [[662,333],[470,333],[470,550],[455,550]],
+                '11-H315': [[662,333],[470,333],[470,550],[490,550],[490,564]],
+                '11-H310': [[662,500],[662,530],[645,530],[645,542]],
+                '11-H321': [[662,333],[534,333],[534,343]],
+                '11-H322': [[662,333],[550,333],[550,343]],
+                '11-H326': [[662,430]],
+                '11-H327': [[662,500],[625,515],[625,499]],
+                '11-H337': [[662,440],[673,440]],
+                '11-H338': [[662,459],[673,459]],
+                '11-H345': [[768,385],[768,405]],
+
+                '11-H31': [[662,333],[490,333],[490,322]],
+                '11-H32': [[662,333],[507,333],[507,322]],
+                '11-H33': [[662,333],[578,333],[578,322]],
+                '11-H34': [[662,333],[594,333],[594,322]],
+                '11-H35': [[662,333],[647,333],[647,322]],
+
+                '11-H323': [[662,333],[596,333],[596,344]],
+                '11-H324': [[662,405],[653,405]],
+
+                '11-H39': [[662,500],[662,515],[670,515]],
+                '11-H311': [[662,530],[620,530],[620,557]],
+                '11-H314': [[662,333],[470,333],[470,550],[510,550],[510,565]]
+                            },
+
+            stairs: 'F3-QR02'
+        }
+    ];
+
+    // Connect fixed corridor segments.
+
+    function join(a, b) {
+        let i = 0;
+
+        while (
+            i + 1 < a.length &&
+            i + 1 < b.length &&
+            a[i + 1][0] === b[i + 1][0] &&
+            a[i + 1][1] === b[i + 1][1]
+        ) {
+            i++;
+        }
+
+        let left = a.slice(i).reverse();
+        let right = b.slice(i + 1);
+
+        const p = left[left.length - 2];
+        const q = left[left.length - 1];
+        const r = right[0];
+
+        if (
+            p && q && r &&
+            (
+                (p[1] === q[1] && q[1] === r[1]) ||
+                (p[0] === q[0] && q[0] === r[0])
+            )
+        ) {
+            left.pop();
+        }
+
+        return left.concat(right);
+    }
+
+    // Expose the same fixed route to the live guidance panel, independent of viewed floor.
+    window.NeuFixedRoute = { get(checkpoint, code) {
+        if (!checkpoint || !code) return null;
+        const room = directory.get(code), floor = checkpoint.floor, d = data[floor];
+        if (!room || !d || !data[room.floor].rooms[room.code]) return null;
+        const cross = floor !== room.floor;
+        const start = d.checkpoints[checkpoint.id], end = cross ? d.checkpoints[d.stairs] : d.rooms[room.code];
+        if (!start || !end) return null;
+        const points = (cross && checkpoint.id === d.stairs ? [end.at(-1)] : join([d.root,...start],[d.root,...end])).map(p=>p.map(v=>v*scale));
+        const next = cross ? floor + Math.sign(room.floor-floor) : null;
+        return {points, floor, code, cross, next, nextCheckpoint: cross ? data[next].stairs : null};
+    }};
+
+    // Create the walking route interface.
+
+    const panel = document.createElement('section');
+    panel.className = 'position-panel';
+
+    const heading = document.createElement('h3');
+    heading.textContent = 'Walking route — pilot';
+
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+
+    const show = document.createElement('button');
+    show.type = 'button';
+    show.textContent = 'Show walking route';
+
+    show.addEventListener('click', () => {
+        if (confirmedPosition) {
+            selectFloor(
+                confirmedPosition.floor,
+                selectedCode
+            );
+        }
+    });
+
+    const notice = document.createElement('p');
+    notice.className = 'position-explainer';
+
+    notice.textContent =
+        'Test only. Blue dashed paths start at an approximate ' +
+        'corridor or stair landing near the QR marker. ' +
+        'Verify doors, stairs and access on site. ' +
+        'Separate from live position estimation; not emergency directions.';
+
+    panel.append(heading, status, show, notice);
+
+    document.querySelector('#map-status').after(panel);
+
+    document.querySelector(
+        '.classroom-selection .map-notice'
+    ).textContent =
+        'Select a room to highlight it. Pilot walking routes ' +
+        'are available for selected rooms after opening a QR link.';
+
+    // Draw and update the walking route.
+
+    function render() {
+
+        const doc = floorMap.contentDocument;
+
+        doc?.getElementById('neu-fixed-route')?.remove();
+
+        show.disabled = !confirmedPosition || !selectedCode;
+
+        if (!confirmedPosition || !selectedCode) {
+            status.textContent =
+                'Open a QR checkpoint link and choose a destination.';
+            return;
+        }
+
+        const room = directory.get(selectedCode);
+
+        if (!room || !data[room.floor].rooms[room.code]) {
+            status.textContent =
+                'No pilot route is mapped for this room yet.';
+            return;
+        }
+
+        const floor = confirmedPosition.floor;
+        const d = data[floor];
+        const cross = floor !== room.floor;
+
+        const start = d.checkpoints[confirmedPosition.id];
+
+        const end = cross
+            ? d.checkpoints[d.stairs]
+            : d.rooms[room.code];
+
+        if (!start || !end) {
+            status.textContent =
+                'No pilot path for this checkpoint.';
+            return;
+        }
+
+        if (activeFloor !== floor) {
+            status.textContent =
+                'Your route starts on ' +
+                floorNames[floor] +
+                '. Tap Show walking route.';
+            return;
+        }
+
+        // Directions between floors.
+
+        if (cross) {
+
+            const next = floor + (room.floor > floor ? 1 : -1);
+
+            status.textContent =
+                'Follow the dashed path to the upper corridor staircase (' +
+                d.stairs + '). If the staircase connects to ' +
+                floorNames[next] + ', go there and scan ' +
+                data[next].stairs +
+                '. Verify the connection on site.';
+
+        } else {
+
+            status.textContent =
+                'Follow the dashed corridor path to the approximate entrance of ' +
+                room.code +
+                '. Check the room sign before entering.';
+        }
+
+        if (
+            !doc?.documentElement ||
+            !doc.URL.endsWith(`floor-${floor}.svg`)
+        ) {
+            return;
+        }
+
+        const points = join(
+            [d.root, ...start],
+            [d.root, ...end]
+        );
+
+        if (
+            points.length < 2 ||
+            (cross && confirmedPosition.id === d.stairs)
+        ) {
+            return;
+        }
+
+        // Create the SVG route overlay.
+
+        const g = doc.createElementNS(svgNS, 'g');
+
+        g.id = 'neu-fixed-route';
+
+        g.setAttribute('pointer-events', 'none');
+
+        g.setAttribute(
+            'transform',
+            `scale(${scale})`
+        );
+
+        // Blue dashed walking path.
+
+        const line = doc.createElementNS(svgNS, 'polyline');
+
+        line.setAttribute(
+            'points',
+            points.map(p => p.join(',')).join(' ')
+        );
+
+        line.setAttribute('fill', 'none');
+        line.setAttribute('stroke', '#075dcc');
+        line.setAttribute('stroke-width', '6');
+        line.setAttribute('stroke-dasharray', '11 6');
+        line.setAttribute('stroke-linecap', 'round');
+        line.setAttribute('stroke-linejoin', 'round');
+
+        g.append(line);
+
+        // Route endpoint marker.
+
+        const endDot = doc.createElementNS(svgNS, 'circle');
+
+        endDot.setAttribute('cx', points.at(-1)[0]);
+        endDot.setAttribute('cy', points.at(-1)[1]);
+        endDot.setAttribute('r', '7');
+        endDot.setAttribute('fill', '#075dcc');
+        endDot.setAttribute('stroke', 'white');
+        endDot.setAttribute('stroke-width', '2');
+
+        g.append(endDot);
+
+        // Keep the QR and YOU markers above the route.
+
+        const anchor =
+            doc.getElementById('neu-qr-checkpoints') ||
+            doc.getElementById('neu-position-overlay');
+
+        doc.documentElement.insertBefore(g, anchor || null);
+    }
+
+    // Refresh the route whenever a destination changes.
+
+    const originalUpdate = updateSelectedRoom;
+
+    updateSelectedRoom = function () {
+        originalUpdate();
+        render();
+    };
+
+    // Refresh the route whenever a QR position changes.
+
+    const originalPosition = updatePositionStatus;
+
+    updatePositionStatus = function () {
+        originalPosition();
+        render();
+    };
+
+    // Redraw the route after a floor map loads.
+
+    floorMap.addEventListener('load', render);
+
+    render();
+
+})();
+</script>
+    <script>
+/* heading.js */
+// NEU Maps - Heading Detection Engine
+
+const Heading = (() => {
+
+    let active = false;
+    let heading = null;
+    let headingCallback = null;
+
+    // Request orientation permission
+    async function requestPermission() {
+
+        if (!window.isSecureContext) {
+            throw new Error("A secure connection is required.");
+        }
+
+        if (!("DeviceOrientationEvent" in window)) {
+            throw new Error("Orientation sensors are unavailable.");
+        }
+
+        if (
+            typeof DeviceOrientationEvent.requestPermission
+            === "function"
+        ) {
+            const permission =
+                await DeviceOrientationEvent.requestPermission();
+
+            if (permission !== "granted") {
+                throw new Error("Orientation permission denied.");
+            }
+        }
+
+        return true;
+    }
+
+    // Read the phone's compass heading
+    function processOrientation(event) {
+
+        if (!active) return;
+
+        let rawHeading;
+
+        // iPhone compass heading
+        if (
+            Number.isFinite(event.webkitCompassHeading) &&
+            event.webkitCompassHeading >= 0
+        ) {
+            rawHeading = event.webkitCompassHeading;
+        }
+
+        // Absolute orientation fallback
+        else if (
+            (event.absolute === true || event.type === "deviceorientationabsolute") &&
+            Number.isFinite(event.alpha)
+        ) {
+            rawHeading = 360 - event.alpha;
+        }
+
+        else {
+            return;
+        }
+
+        heading = ((rawHeading % 360) + 360) % 360;
+
+        if (headingCallback) {
+            headingCallback(heading);
+        }
+    }
+
+    // Start heading tracking
+    async function start() {
+
+        if (active) return;
+
+        await requestPermission();
+
+        heading = null;
+        window.addEventListener("deviceorientationabsolute",processOrientation);
+        active = true;
+
+        window.addEventListener(
+            "deviceorientation",
+            processOrientation
+        );
+
+        console.log("NEU Maps heading tracking started.");
+    }
+
+    // Stop heading tracking
+    function stop() {
+
+        active = false;
+        window.removeEventListener("deviceorientationabsolute",processOrientation);
+        window.removeEventListener(
+            "deviceorientation",
+            processOrientation
+        );
+
+        heading = null;
+
+        console.log("NEU Maps heading tracking stopped.");
+    }
+
+    function onHeading(callback) {
+        headingCallback = callback;
+    }
+
+    function getHeading() {
+        return heading;
+    }
+
+    return {
+        start,
+        stop,
+        onHeading,
+        getHeading
+    };
+
+})();
+</script>
+    <script>
+/* walkable-areas.js */
+/* Approximate public walking areas traced from the supplied revised plans.
+   Coordinates are in the 1408 x 1056 preview; no room interiors or stair flights.
+   Overlapping convex polygons form the allowed area. Verify on site. */
+const WalkableAreas = (() => {
+    const rect = (l,t,r,b) => [[l,t],[r,t],[r,b],[l,b]];
+    const floors = [
+        [ // ground: entrance hall, main corridor, halls around stairs, lower studios
+            [[95,483],[140,410],[192,330],[229,292],[309,252],[361,235],[361,519],[95,519]],
+            [[56,624],[65,563],[95,483],[164,483],[164,624]],
+            [[309,268],[378,239],[460,213],[460,320],[309,320]],
+            rect(270,520,364,669), rect(307,510,330,535), rect(350,432,1258,461),
+            rect(370,452,500,550), rect(473,450,500,618),
+            rect(632,451,657,617), rect(474,590,658,617),
+            rect(474,608,510,670), rect(270,535,362,673),
+            rect(270,635,300,786), rect(270,746,426,786),
+            rect(366,733,425,786), rect(270,793,465,821), rect(353,775,364,804),
+            rect(303,812,317,889), rect(224,864,317,889),
+            rect(350,510,364,545), rect(359,435,375,490),
+            rect(766,418,818,443), rect(1018,462,1070,477),
+            rect(503,464,510,552), rect(305,668,362,680)
+        ],
+        [ // first: public hall, not cafeteria interior or stair flights
+            rect(383,475,1215,505), rect(383,493,505,705),
+            rect(294,568,505,705), rect(294,695,317,856),
+            rect(294,827,474,856), rect(446,690,474,850),
+            rect(385,698,474,753), rect(632,500,657,651),
+            rect(500,626,658,651), rect(480,647,516,700),
+            rect(758,460,808,485), rect(995,500,1043,516),
+            rect(510,505,516,532), rect(322,703,380,715)
+        ],
+        [ // second
+            rect(473,416,1260,450), rect(473,440,498,570),
+            rect(625,445,650,595), rect(380,537,498,596),
+            rect(380,570,650,595), rect(278,608,508,645),
+            rect(380,590,507,645), rect(278,638,302,793),
+            rect(278,765,460,793), rect(434,640,460,780),
+            rect(370,640,460,696), rect(378,590,414,612),
+            rect(755,403,805,425), rect(997,445,1046,460),
+            rect(307,643,366,655), rect(503,447,510,474)
+        ],
+        [ // third: narrow loop around offices and central staircase
+            rect(460,327,668,338), rect(460,330,493,394),
+            rect(657,330,669,539), rect(659,369,1142,401),
+            rect(1089,396,1163,416), rect(1137,365,1145,405),
+            rect(439,410,482,475), rect(460,390,482,538),
+            rect(460,514,667,538), rect(460,535,492,559),
+            rect(594,534,628,556), rect(726,356,773,376),
+            rect(950,396,998,410), rect(487,398,493,426),
+            rect(487,484,493,510)
+        ]
+    ];
+    const scale = 1600 / 1408;
+    return {get: floor => (floors[floor] || []).map(poly => poly.map(([x,y])=>[x*scale,y*scale]))};
+})();
+
+</script>
+    <script>
+/* constraints.js */
+/* Clip movement to the union of convex walkable polygons. No route snapping. */
+const Constraints = (() => {
+    const EPS=1e-7;
+    const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
+    const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+    const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+    const dist=(a,b)=>Math.hypot(...sub(a,b));
+    const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+    const polygons=[0,1,2,3].map(WalkableAreas.get);
+    function interval(poly,a,b) {
+        let lo=0,hi=1; const d=sub(b,a);
+        for(let i=0;i<poly.length;i++) {
+            const p=poly[i], e=sub(poly[(i+1)%poly.length],p);
+            const c=cross(e,sub(a,p)), k=cross(e,d);
+            if(Math.abs(k)<EPS) {if(c < -EPS)return null;continue;}
+            const t=-c/k;
+            if(k>0)lo=Math.max(lo,t);else hi=Math.min(hi,t);
+            if(lo>hi)return null;
+        }
+        return [lo,hi];
+    }
+    function contains(f,p){return (polygons[f]||[]).some(poly=>interval(poly,p,p)!==null);}
+    function nearest(f,p){
+        if(contains(f,p))return {point:p,distance:0};
+        let best=null;
+        for(const poly of polygons[f]||[])for(let i=0;i<poly.length;i++){
+            const a=poly[i],d=sub(poly[(i+1)%poly.length],a);
+            const t=clamp(dot(sub(p,a),d)/dot(d,d),0,1);
+            const q=[a[0]+d[0]*t,a[1]+d[1]*t], distance=dist(p,q);
+            if(!best||distance<best.distance)best={point:q,distance};
+        }
+        return best;
+    }
+    function clip(f,a,b){
+        const spans=(polygons[f]||[]).map(poly=>interval(poly,a,b)).filter(Boolean).sort((a,b)=>a[0]-b[0]);
+        let end=0;
+        for(const [lo,hi] of spans){if(lo>end+EPS)break;end=Math.max(end,hi);}
+        return [a[0]+(b[0]-a[0])*end,a[1]+(b[1]-a[1])*end];
+    }
+    function move(f,a,b){
+        if(!contains(f,a))return {point:a,limited:true};
+        const q=clip(f,a,b);
+        if(dist(q,b)<0.001)return {point:b,limited:false};
+        // Slide along one axis from the clipped position; no jump across gaps.
+        const candidates=[q,clip(f,q,[b[0],q[1]]),clip(f,q,[q[0],b[1]])];
+        candidates.sort((u,v)=>dist(u,b)-dist(v,b));
+        return {point:candidates[0],limited:true};
+    }
+    return {contains,nearest,move,clip};
+})();
+
+</script>
+    <script>
+/* positioning.js */
+// NEU Maps - Indoor Positioning Engine
+
+const Positioning = (() => {
+
+    const config = {
+        unitsPerMeter: 15.12,
+        mapRotation: 189
+    };
+
+    let x = null;
+    let y = null;
+    let floor = null;
+
+    let positionCallback = null;
+    let limited = false;
+    let correction = 0;
+
+    // Set starting position from a QR checkpoint
+    function setPosition(startX, startY, startFloor) {
+
+        const anchor = Constraints.nearest(startFloor, [startX, startY]);
+        if (!anchor || anchor.distance > 45) throw new Error("Checkpoint is outside the mapped walking area. Verify its position.");
+        [x, y] = anchor.point;
+        floor = startFloor;
+        correction = anchor.distance / config.unitsPerMeter;
+        limited = false;
+
+        notifyPosition();
+    }
+
+    // Calculate movement using distance and heading
+    function move(distance, heading) {
+
+        if (x === null || y === null) return;
+
+        if (
+            !Number.isFinite(distance) ||
+            !Number.isFinite(heading) ||
+            distance <= 0
+        ) return;
+
+        const mapHeading =
+            heading - config.mapRotation;
+
+        const radians =
+            mapHeading * Math.PI / 180;
+
+        const movement =
+            distance * config.unitsPerMeter;
+
+        const result = Constraints.move(floor, [x,y], [x + movement * Math.sin(radians), y - movement * Math.cos(radians)]);
+        [x,y] = result.point;
+        limited = result.limited;
+
+        notifyPosition();
+    }
+
+    // Return the current estimated position
+    function getPosition() {
+
+        return {
+            x: x,
+            y: y,
+            floor: floor, limited, correction
+        };
+    }
+
+    // Notify the map when the position changes
+    function notifyPosition() {
+
+        if (positionCallback) {
+            positionCallback(getPosition());
+        }
+    }
+
+    function onPosition(callback) {
+        positionCallback = callback;
+    }
+
+    // Update map calibration
+    function calibrate(unitsPerMeter, mapRotation) {
+
+        if (
+            !Number.isFinite(unitsPerMeter) ||
+            unitsPerMeter <= 0 ||
+            !Number.isFinite(mapRotation)
+        ) {
+            throw new Error("Invalid map calibration.");
+        }
+
+        config.unitsPerMeter = unitsPerMeter;
+        config.mapRotation = mapRotation;
+    }
+
+    return {
+        setPosition,
+        move,
+        getPosition,
+        onPosition,
+        calibrate,
+        getCalibration: () => ({...config})
+    };
+
+})();
+</script>
+    <script>
+/* guidance.js */
+/* Guidance for the existing fixed paths; no automatic rerouting or floor detection. */
+const Guidance = (() => {
+    const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    const bearing=(a,b)=>Math.atan2(b[0]-a[0],a[1]-b[1])*180/Math.PI;
+    const angle=(a,b)=>((a-b+540)%360)-180;
+    function estimate(route,position,units,rotation,heading) {
+        if(!route||!position||position.floor!==route.floor||!Number.isFinite(position.x))return null;
+        const p=[position.x,position.y], points=route.points;
+        if(!points.length)return null;
+        let total=0,best=null;
+        for(let i=0;i<points.length-1;i++){
+            const a=points[i],b=points[i+1],len=distance(a,b);
+            if(len<0.001)continue;
+            const t=Math.max(0,Math.min(1,((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/(len*len)));
+            const q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],d=distance(p,q);
+            if(!best||d<best.d)best={d,along:total+t*len,i,q};
+            total+=len;
+        }
+        const endDistance=distance(p,points.at(-1))/units;
+        const off=(best?best.d/units:endDistance);
+        const remaining=best?(total-best.along+best.d)/units:endDistance;
+        if(endDistance<=2.5&&remaining<=3.5)return {remaining:0,off,arrived:true,instruction:route.cross?`Near the planned staircase. Verify access, go to the next floor and scan ${route.nextCheckpoint}.`:`Near ${route.code}. Verify the room sign.`};
+        if(off>3.5)return {remaining,off,arrived:false,instruction:'Possibly off route. Stop and check the map or scan a nearby checkpoint.'};
+        if(!best)return {remaining,off,arrived:false,instruction:'Approach the marked staircase and verify its access.'};
+        let i=best.i;
+        // Skip tiny segments and look ahead when approaching a corner.
+        while(i<points.length-2&&distance(p,points[i+1])/units<1.5)i++;
+        const target=points[i+1], desired=bearing(p,target)+rotation;
+        const delta=Number.isFinite(heading)?angle(desired,heading):null;
+        const direction=delta===null?'Follow the blue route':Math.abs(delta)<35?'Continue straight':Math.abs(delta)>145?'Turn around':delta>0?'Turn right':'Turn left';
+        let instruction=`${direction} for about ${Math.max(1,Math.round(distance(p,target)/units))} m.`;
+        if(i<points.length-2){const turn=angle(bearing(points[i+1],points[i+2]),bearing(points[i],points[i+1]));if(Math.abs(turn)>35&&Math.abs(turn)<145)instruction+=` Then turn ${turn>0?'right':'left'}.`;}
+        return {remaining,off,arrived:false,instruction};
+    }
+    return {estimate};
+})();
+
+</script>
+    <script>
+/* route-rejoin.js */
+/* Rejoin an existing fixed path via a short, fully modeled walkable connector.
+   No shortest-path search and no invented paths through unmapped space. */
+const RouteRejoin = (() => {
+    const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    function find(route,position,units) {
+        if(!route || !position || route.floor!==position.floor || !Number.isFinite(units) || units<=0) return null;
+        const p=[position.x,position.y];
+        if(!p.every(Number.isFinite)||!Constraints.contains(route.floor,p))return null;
+        let best=null;
+        for(let i=0;i<route.points.length-1;i++) {
+            const a=route.points[i],b=route.points[i+1],dx=b[0]-a[0],dy=b[1]-a[1],len=dx*dx+dy*dy;
+            if(!len)continue;
+            const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/len));
+            const q=[a[0]+t*dx,a[1]+t*dy],d=dist(p,q);
+            if(d>units*12 || !Constraints.contains(route.floor,q) || dist(Constraints.clip(route.floor,p,q),q)>0.001)continue;
+            if(!best||d<best.d)best={d,points:[p,q,...route.points.slice(i+1)]};
+        }
+        return best?{...route,points:best.points,rejoined:true}:null;
+    }
+    return {find};
+})();
+
+</script>
+    <script>
+/* pdr.js */
+/* ==========================================
+   NEU MAPS - PDR ENGINE
+   Phase 1: Walking Step Detection
+   ========================================== */
+
+const PDR = (() => {
+
+    const config = {
+        stepLength: 0.67,
+        peakThreshold: 1.8,
+        valleyThreshold: -0.5,
+        minStepInterval: 350,
+        maxStepInterval: 1100,
+        requiredRhythm: 3,
+        smoothingFactor: 0.90,
+        maxMovement: 6.0,
+        maxRotation: 180
+};
+
+    let active = false;
+    let steps = 0;
+    let distance = 0;
+
+    let baseline = null;
+    let peakDetected = false;
+    let peakTime = null;
+    let lastStepTime = null;
+    let rhythmCount = 0;
+
+    let stepCallback = null;
+
+    // Reset tracking data
+    function reset() {
+
+        steps = 0;
+        distance = 0;
+        baseline = null;
+        peakDetected = false;
+        peakTime = null;
+        lastStepTime = null;
+        rhythmCount = 0;
+
+    }
+
+    // Request phone motion sensor permission
+    async function requestPermission() {
+
+        if (!window.isSecureContext) {
+            throw new Error(
+                "A secure connection is required."
+            );
+        }
+
+        if (!("DeviceMotionEvent" in window)) {
+            throw new Error(
+                "Motion sensors are unavailable."
+            );
+        }
+
+        if (
+            typeof DeviceMotionEvent.requestPermission
+            === "function"
+        ) {
+
+            const permission =
+                await DeviceMotionEvent.requestPermission();
+
+            if (permission !== "granted") {
+                throw new Error(
+                    "Motion sensor permission denied."
+                );
+            }
+        }
+
+        return true;
+    }
+
+    // Process accelerometer readings
+    function processMotion(event) {
+
+        if (!active) return;
+
+        const acceleration =
+            event.accelerationIncludingGravity;
+
+        if (
+            !acceleration ||
+            !Number.isFinite(acceleration.x) ||
+            !Number.isFinite(acceleration.y) ||
+            !Number.isFinite(acceleration.z)
+        ) {
+            return;
+        }
+
+        const magnitude = Math.hypot(
+            acceleration.x,
+            acceleration.y,
+            acceleration.z
+        );
+
+        if (baseline === null) {
+            baseline = magnitude;
+            return;
+        }
+
+        // Remove slow changes in acceleration
+        baseline =
+            config.smoothingFactor * baseline +
+            (1 - config.smoothingFactor) * magnitude;
+
+        const movement = magnitude - baseline;
+        const now = performance.now();
+                // Reject excessive movement and aggressive phone shaking
+        const rotation = event.rotationRate;
+
+        const rotationMagnitude = rotation
+            ? Math.hypot(
+                rotation.alpha ?? 0,
+                rotation.beta ?? 0,
+                rotation.gamma ?? 0
+            )
+            : 0;
+
+        if (
+            Math.abs(movement) > config.maxMovement ||
+            rotationMagnitude > config.maxRotation
+        ) {
+            peakDetected = false;
+            peakTime = null;
+            lastStepTime = null;
+            rhythmCount = 0;
+            return;
+        }
+
+        // Reset rhythm after a walking pause
+        if (
+            lastStepTime !== null &&
+            now - lastStepTime > config.maxStepInterval
+        ) {
+            rhythmCount = 0;
+            lastStepTime = null;
+        }
+
+        // Discard stale acceleration peaks
+        if (
+            peakDetected &&
+            now - peakTime > config.maxStepInterval
+        ) {
+            peakDetected = false;
+        }
+
+        // Detect upward acceleration peak
+        if (
+            movement > config.peakThreshold &&
+            !peakDetected
+        ) {
+            peakDetected = true;
+            peakTime = now;
+        }
+
+        // Confirm a downward movement after the peak
+        if (
+            peakDetected &&
+            movement < config.valleyThreshold
+        ) {
+
+            peakDetected = false;
+
+            if (lastStepTime === null) {
+                lastStepTime = now;
+                rhythmCount = 1;
+                return;
+            }
+
+            const interval = now - lastStepTime;
+
+            if (interval < config.minStepInterval) {
+                return;
+            }
+
+            lastStepTime = now;
+
+            if (interval > config.maxStepInterval) {
+                rhythmCount = 1;
+                return;
+            }
+
+            rhythmCount++;
+
+            // Require a consistent walking rhythm
+            if (rhythmCount >= config.requiredRhythm) {
+
+                const acceptedSteps =
+                    rhythmCount === config.requiredRhythm
+                        ? config.requiredRhythm
+                        : 1;
+
+                steps += acceptedSteps;
+                distance = steps * config.stepLength;
+
+                if (stepCallback) {
+                    stepCallback({
+                        steps: steps,
+                        distance: distance,
+                        newSteps: acceptedSteps,
+                        stepDistance: acceptedSteps * config.stepLength
+                    });
+                }
+
+            }
+        }
+    }
+
+    // Start PDR tracking
+    async function start() {
+
+        if (active) return;
+
+        await requestPermission();
+
+        reset();
+
+        active = true;
+
+        window.addEventListener(
+            "devicemotion",
+            processMotion
+        );
+
+        console.log("NEU Maps PDR started.");
+
+    }
+
+    // Stop PDR tracking
+    function stop() {
+
+        active = false;
+
+        window.removeEventListener(
+            "devicemotion",
+            processMotion
+        );
+
+        console.log("NEU Maps PDR stopped.");
+
+    }
+
+    // Register a step update callback
+    function onStep(callback) {
+        stepCallback = callback;
+    }
+
+    // Return current tracking information
+    function getStatus() {
+
+        return {
+            active: active,
+            steps: steps,
+            distance: distance
+        };
+
+    }
+
+    return {
+        start,
+        stop,
+        reset,
+        onStep,
+        getStatus
+    };
+
+})();
+/* ==========================================
+   PDR NAVIGATION CONTROLS
+   ========================================== */
+
+// Floor guidance is based on the confirmed checkpoint, not the floor being viewed.
+function neuFloorMessage(room, checkpoint, names, route) {
+    if (!room) return { summary: checkpoint ? `Current floor: ${names[checkpoint.floor]}` : 'Current floor: not confirmed', message: 'Choose a destination to see floor guidance.', detail: '' };
+    const destination = names[room.floor];
+    const summary = `Current floor: ${checkpoint ? names[checkpoint.floor] : 'not confirmed'} · Destination: ${room.code} — ${destination}`;
+    if (!checkpoint) return { summary, message: `Your destination is on the ${destination}.`, detail: 'Scan or confirm your current checkpoint to get floor directions.' };
+    const delta = room.floor - checkpoint.floor;
+    if (!delta) return { summary, message: 'Your destination is on this floor.', detail: route ? 'Follow the blue route to the approximate room entrance.' : 'Check the room location on the map.' };
+    const count = Math.abs(delta);
+    const direction = delta > 0 ? 'up' : 'down';
+    const message = `Your destination is on the ${destination}. Go ${direction} ${count} ${count === 1 ? 'floor' : 'floors'}.`;
+    const detail = route?.cross && route.nextCheckpoint
+        ? `Follow the blue route to the planned staircase. Verify access, go ${direction} one floor to the ${names[route.next]}, then scan or confirm ${route.nextCheckpoint}.`
+        : 'No mapped staircase route is available. Verify the staircase and checkpoint on site.';
+    return { summary, message, detail };
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+
+    const panel = document.createElement("section");
+
+    panel.id = "pdr-panel";
+
+    panel.innerHTML = `
+      <h3>Indoor navigation</h3>
+      <p id="pdr-status" role="status">Scan a checkpoint or enter its ID, then choose your room.</p>
+      <div class="metrics">
+        <div><strong id="pdr-steps">0</strong><p>Steps</p></div>
+        <div><strong id="pdr-distance">0.00 m</strong><p>Walked (est.)</p></div>
+        <div><strong id="pdr-heading">—</strong><p>Compass</p></div>
+      </div>
+      <div class="actions"><button id="pdr-start">Start Navigation</button><button id="pdr-stop" disabled>Stop Navigation</button></div>
+      <div id="neu-guidance">
+        <div id="neu-floor-guidance"><div id="neu-floor-summary"></div><strong id="neu-floor-message"></strong><div id="neu-floor-detail"></div></div>
+        <strong id="neu-instruction" aria-live="polite">Hold your phone facing your walking direction.</strong>
+        <div id="neu-nav-state" role="status">Position and distances are estimates. Check signs as you walk.</div>
+        <div id="neu-arrival-actions" hidden><button id="neu-finish">Confirm arrival &amp; finish</button><button id="neu-continue">Not there yet</button></div>
+        <button id="neu-new-destination" hidden>Choose another destination</button>
+        <p id="neu-remaining">Remaining distance —</p>
+        <details id="corrections"><summary>Enter or correct a checkpoint</summary>
+          <label for="neu-correct-id">Checkpoint ID or link</label><input id="neu-correct-id" type="text" placeholder="G-QR01">
+          <button id="neu-correct">Confirm checkpoint</button><p id="neu-correct-status" role="status">Only confirm a checkpoint where you are standing.</p>
+        </details>
+        <details><summary>Tracking options</summary>
+          <p id="neu-constraint">Corridor matching available on mapped paths.</p>
+          <button id="neu-show-live">Show estimated position</button>
+          <label><input type="checkbox" id="neu-auto-center" checked> Show map on start</label>
+          <label><input type="checkbox" id="neu-show-areas"> Show walking areas</label>
+        </details>
+      </div>`;
+    document.getElementById("map-tools").before(panel);
+    const jump=document.createElement("a");jump.href="#pdr-panel";jump.textContent="Open navigation controls ↓";
+    (document.getElementById("qr-summary")||document.querySelector(".classroom-selection")).append(jump);
+    if(confirmedPosition)document.getElementById('pdr-status').textContent="Starting point · "+confirmedPosition.id+" · "+confirmedPosition.description;
+    else document.getElementById("corrections").open=true;
+    const startButton =
+        document.getElementById("pdr-start");
+
+    const stopButton =
+        document.getElementById("pdr-stop");
+
+    const status =
+        document.getElementById("pdr-status");
+
+    const stepsDisplay =
+        document.getElementById("pdr-steps");
+
+    const distanceDisplay =
+        document.getElementById("pdr-distance");
+
+    const headingDisplay =
+        document.getElementById("pdr-heading");
+
+    const instruction = document.getElementById("neu-instruction");
+    const remaining = document.getElementById("neu-remaining");
+    const constraint = document.getElementById("neu-constraint");
+    const showAreas = document.getElementById("neu-show-areas");
+    function drawAreas() {
+        const doc = floorMap.contentDocument;
+        if (!doc?.documentElement || !doc.URL.endsWith(`floor-${activeFloor}.svg`)) return;
+        doc.getElementById("neu-walkable-debug")?.remove();
+        if (!showAreas.checked) return;
+        const g=doc.createElementNS(svgNS,"g");g.id="neu-walkable-debug";g.setAttribute("pointer-events","none");
+        for(const poly of WalkableAreas.get(activeFloor)) {
+            const el=doc.createElementNS(svgNS,"polygon");el.setAttribute("points",poly.map(p=>p.join(",")).join(" "));el.setAttribute("fill","#16a34a");el.setAttribute("fill-opacity","0.13");el.setAttribute("stroke","#15803d");el.setAttribute("stroke-width","1");g.append(el);
+        }
+        doc.documentElement.insertBefore(g,doc.getElementById("neu-fixed-route")||doc.getElementById("neu-room-overlays")||null);
+    }
+    showAreas.addEventListener("change",drawAreas);
+    floorMap.addEventListener("load",drawAreas);
+    document.getElementById("neu-show-live").addEventListener("click",()=>{
+        const p=Positioning.getPosition();
+        if(Number.isFinite(p.x))selectFloor(p.floor,selectedCode);
+        else if(confirmedPosition)selectFloor(confirmedPosition.floor,selectedCode);
+        floorMap.scrollIntoView({block:"center",behavior:"smooth"});
+    });
+    let reroute = null, rerouteKey = "", offSamples = 0;
+    let nearSamples=0, onSamples=0, offRoute=false, ready=false, dismissed=false, correcting=false, needsCheckpoint=false;
+    const navState=document.getElementById("neu-nav-state"), actions=document.getElementById("neu-arrival-actions"), nextDestination=document.getElementById("neu-new-destination");
+    function state(text,tone="normal") {if(navState.textContent!==text)navState.textContent=text;navState.style.background=tone==="warn"?"#fff3d6":tone==="success"?"#dcfce7":"#eef5ff";}
+    function resetProgress(){offSamples=0;nearSamples=0;onSamples=0;offRoute=false;ready=false;dismissed=false;actions.hidden=true;}
+    function stopSession(){PDR.stop();Heading.stop();reroute=null;resetProgress();drawRejoin();headingDisplay.textContent="--";startButton.disabled=false;stopButton.disabled=true;}
+    document.getElementById("neu-finish").addEventListener("click",()=>{
+        if(!ready||!PDR.getStatus().active)return;
+        const code=selectedCode;stopSession();needsCheckpoint=true;clearDestinationButton.click();document.getElementById("corrections").open=true;
+        const url=new URL(location.href);url.searchParams.delete("room");url.searchParams.delete("checkpoint");history.replaceState(null,"",url);
+        status.textContent="Tracking status: Navigation completed";instruction.textContent=`Arrival confirmed at ${code}.`;remaining.textContent="Navigation finished.";
+        state(`You have arrived at ${code}. Navigation completed.`,"success");nextDestination.hidden=false;
+    });
+    document.getElementById("neu-continue").addEventListener("click",()=>{dismissed=true;ready=false;nearSamples=0;actions.hidden=true;updateGuidance();});
+    nextDestination.addEventListener("click",()=>{nextDestination.hidden=true;state("Choose a new destination and confirm your current checkpoint.");instruction.textContent="Choose a new destination.";roomInput.focus();roomInput.scrollIntoView({block:"center",behavior:"smooth"});});
+    const center = () => {
+        if(document.getElementById("neu-auto-center").checked) document.getElementById("pdr-start").scrollIntoView({block:"start",behavior:"smooth"});
+    };
+    const correctionStatus=document.getElementById("neu-correct-status");
+    document.getElementById("neu-correct").addEventListener("click",()=>{
+        let raw=document.getElementById("neu-correct-id").value.trim();
+        try { if(/^https?:\/\//i.test(raw)) raw=new URL(raw).searchParams.get("checkpoint")||""; } catch {raw="";}
+        const cp=checkpointDirectory.get(raw.toUpperCase());
+        if(!cp){correctionStatus.textContent="Unknown checkpoint. Check the ID; position unchanged.";return;}
+        if(!window.confirm(`Are you physically at ${cp.id} — ${cp.description}?`))return;
+        try {
+            reroute=null;rerouteKey="";resetProgress();correcting=true;
+            Positioning.setPosition(cp.x,cp.y,cp.floor);
+            applyCheckpointLink(cp.id);
+            // Keep the destination and current sensor session; reset only the anchor.
+            const url=new URL(location.href);url.searchParams.set("checkpoint",cp.id);url.searchParams.delete("room");history.replaceState(null,"",url);
+            correctionStatus.textContent=`Position corrected at ${cp.id}. ${PDR.getStatus().active?"Tracking continues.":"Tap Start Navigation when ready."}`;
+            const summary=document.getElementById("qr-summary");
+            if(summary)summary.firstChild.textContent=cp.id+" · "+cp.description+" · "+floorNames[cp.floor];
+            if(!PDR.getStatus().active)status.textContent="Starting point · "+cp.id+" · "+cp.description;
+            correcting=false;needsCheckpoint=false;updateFloorGuidance();updateGuidance();center();
+        } catch(error){correcting=false;correctionStatus.textContent=error.message;}
+    });
+    if(confirmedPosition) correctionStatus.textContent=`Checkpoint ${confirmedPosition.id} recognized. Your saved destination is retained if available. Tap Start Navigation to enable sensors.`;
+    function drawRejoin() {
+        const doc=floorMap.contentDocument;
+        if(!doc?.documentElement || !doc.URL.endsWith(`floor-${activeFloor}.svg`))return;
+        doc.getElementById("neu-rejoin-route")?.remove();
+        const original=doc.getElementById("neu-fixed-route");
+        if(original)original.style.display=reroute&&reroute.floor===activeFloor?"none":"";
+        if(!reroute||reroute.floor!==activeFloor)return;
+        const line=doc.createElementNS(svgNS,"polyline");line.id="neu-rejoin-route";
+        line.setAttribute("points",reroute.points.map(p=>p.join(",")).join(" "));
+        for(const [k,v] of Object.entries({fill:"none",stroke:"#075dcc","stroke-width":"6","stroke-dasharray":"11 6","stroke-linecap":"round","stroke-linejoin":"round","pointer-events":"none"}))line.setAttribute(k,v);
+        doc.documentElement.insertBefore(line,doc.getElementById("neu-position-overlay")||null);
+    }
+    floorMap.addEventListener("load",drawRejoin);
+    function updateFloorGuidance() {
+        const room = directory.get(selectedCode);
+        const route = window.NeuFixedRoute.get(confirmedPosition, selectedCode);
+        const info = neuFloorMessage(room, confirmedPosition, floorNames, route);
+        for (const [id, value] of [["neu-floor-summary", info.summary], ["neu-floor-message", info.message], ["neu-floor-detail", info.detail]]) {
+            const element = document.getElementById(id);
+            if (element.textContent !== value) element.textContent = value;
+        }
+    }
+    function updateGuidance(fromStep=false) {
+        if(correcting||!PDR.getStatus().active)return;
+        const p=Positioning.getPosition(), c=Positioning.getCalibration();
+        const fixed=window.NeuFixedRoute.get(confirmedPosition,selectedCode);
+        const key=`${confirmedPosition?.id||""}:${selectedCode||""}`;
+        const keyChanged=key!==rerouteKey;
+        if(keyChanged){reroute=null;resetProgress();rerouteKey=key;}
+        let g=Guidance.estimate(reroute||fixed,p,c.unitsPerMeter,c.mapRotation,Heading.getHeading());
+        if(!g){resetProgress();drawRejoin();state("No route for this selection. Check the floor plan and room signs.");instruction.textContent="No active walking route.";remaining.textContent="Remaining distance: —";return;}
+        if(fromStep){
+            offSamples=g.off>3.5?offSamples+1:0;onSamples=g.off<=2?onSamples+1:0;
+            if(onSamples>=2)offRoute=false;
+            if(offSamples>=3){
+                offRoute=true;
+                const candidate=RouteRejoin.find(fixed,p,c.unitsPerMeter);
+                if(candidate){reroute=candidate;g=Guidance.estimate(reroute,p,c.unitsPerMeter,c.mapRotation,Heading.getHeading());offRoute=false;onSamples=0;}
+                offSamples=0;
+            }
+            const near=g.arrived&&!fixed.cross&&!p.limited&&g.off<=2.5&&!offRoute;
+            if(!near){nearSamples=0;ready=false;if(!g.arrived)dismissed=false;}
+            else if(!dismissed){nearSamples++;ready=nearSamples>=2;}
+        }
+        if(!g.arrived||fixed.cross||p.limited||offRoute){ready=false;nearSamples=0;}
+        actions.hidden=!ready;
+        if(fromStep||keyChanged)drawRejoin();
+        if(ready)state(`You may have arrived at ${fixed.code}. Check the room sign, then confirm arrival.`,"success");
+        else if(offRoute)state("Off route: no modeled nearby connector. Stop, check the map or confirm a nearby checkpoint.","warn");
+        else if(g.off>3.5)state("Possible deviation detected. Checking your estimated position…","warn");
+        else if(g.arrived&&fixed.cross)state(`Near the planned staircase. Verify access and confirm ${fixed.nextCheckpoint} on the next floor.`);
+        else if(g.arrived)state(dismissed?"Continue checking room signs. Arrival not confirmed.":"Near destination. Check the room sign; waiting for a consistent position.");
+        else if(reroute)state("Route updated. Follow the blue recovery route; verify corridor access.");
+        else state("On route — follow the blue walking path.");
+        instruction.textContent=(reroute?"Rejoin route: ":"")+g.instruction;
+        remaining.textContent=g.arrived?"Near route endpoint — verify your actual location.":`Estimated remaining on this floor: ${Math.round(g.remaining)} m · ${Math.ceil(g.remaining/1.1/60)} min at typical walking speed`;
+        constraint.textContent=p.limited?"Movement limited by pilot corridor boundary. Check your actual location.":`Corridor matching active${p.correction>0.1?` · checkpoint adjusted ${p.correction.toFixed(1)} m to mapped walking area`:""}.`;
+    }
+    const previousRoomUpdate=updateSelectedRoom;
+    updateSelectedRoom=function(){previousRoomUpdate();if(needsCheckpoint&&selectedCode){nextDestination.hidden=true;state("Confirm your current checkpoint before starting a new journey.");instruction.textContent="New destination selected.";remaining.textContent="Remaining distance: —";}updateFloorGuidance();updateGuidance();drawRejoin();};
+    const previousPositionUpdate=updatePositionStatus;
+    updatePositionStatus=function(){previousPositionUpdate();updateFloorGuidance();};
+    updateFloorGuidance();
+
+    Heading.onHeading((degrees) => {
+
+    const directions = [
+        "N", "NE", "E", "SE",
+        "S", "SW", "W", "NW"
+    ];
+
+    const direction =
+        directions[Math.round(degrees / 45) % 8];
+
+    headingDisplay.textContent =
+        Math.round(degrees) % 360 + "° " + direction;
+    updateGuidance();
+
+});
+
+    // Update the live position on the floor map
+    Positioning.onPosition((position) => {
+
+        updateGuidance();
+        if (position.floor !== activeFloor) return;
+
+        const svgDocument = floorMap.contentDocument;
+
+        if (!svgDocument) return;
+
+        const marker = svgDocument.getElementById(
+            "neu-position-overlay"
+        );
+
+        if (!marker || !svgDocument.URL.endsWith(`floor-${activeFloor}.svg`)) return;
+
+        marker.setAttribute(
+            "transform",
+            `translate(${position.x} ${position.y})`
+        );
+
+    });
+    // Update walking statistics
+    PDR.onStep((data) => {
+
+        const currentHeading = Heading.getHeading();
+
+        if (Number.isFinite(currentHeading)) {
+
+            const stepDistance = data.stepDistance;
+
+            Positioning.move(stepDistance, currentHeading);
+            updateGuidance(true);
+
+        }
+
+        stepsDisplay.textContent = data.steps;
+
+        distanceDisplay.textContent =
+            data.distance.toFixed(2) + " m";
+
+        status.textContent =
+            Number.isFinite(currentHeading)?"Walking · estimated position active":"Counting steps · waiting for a compass reading";
+
+    });
+
+    // Start navigation
+    startButton.addEventListener("click", async () => {
+
+        startButton.disabled = true;
+
+        try {
+
+            if(!selectedCode)throw new Error("Choose a room above first.");
+            if(needsCheckpoint)throw new Error("Confirm your current checkpoint before starting another journey.");
+            if (!confirmedPosition) {
+                throw new Error(
+                    "Scan a QR checkpoint before starting navigation."
+                );
+            }
+
+            Positioning.setPosition(
+                confirmedPosition.x,
+                confirmedPosition.y,
+                confirmedPosition.floor
+            );
+
+            reroute=null;rerouteKey="";resetProgress();nextDestination.hidden=true;
+            selectFloor(confirmedPosition.floor,selectedCode);
+            const permissions=await Promise.allSettled([Heading.start(),PDR.start()]);
+            for(const result of permissions)if(result.status==="rejected")throw result.reason;
+            setTimeout(()=>{if(PDR.getStatus().active&&!Number.isFinite(Heading.getHeading()))status.textContent="No compass reading. Allow motion and orientation access. Steps alone cannot move the marker.";},4500);
+            updateGuidance();
+
+            stepsDisplay.textContent = "0";
+            distanceDisplay.textContent = "0.00 m";
+
+            status.textContent =
+                "Tracking enabled · waiting for walking steps";
+
+            stopButton.disabled = false;
+            center();
+
+        } catch (error) {
+
+            PDR.stop();
+            Heading.stop();
+
+            headingDisplay.textContent = "--";
+
+            status.textContent = "Unable to start: " + error.message;
+
+            startButton.disabled = false;
+            stopButton.disabled = true;
+
+        }
+
+    });
+
+    // Stop navigation
+    stopButton.addEventListener("click", () => {
+
+        stopSession();needsCheckpoint=true;document.getElementById("corrections").open=true;
+        state("Navigation stopped. Confirm a checkpoint before restarting.");
+
+        status.textContent =
+            "Tracking stopped";
+        instruction.textContent = "Tracking stopped. Scan a checkpoint to correct your location before restarting.";
+
+        startButton.disabled = false;
+        stopButton.disabled = true;
+
+    });
+
+});
+</script>
+
+<footer class="wrap"><span>NEU Maps &nbsp; / &nbsp; Near East University</span><a href="about.html">About this student project <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6h12v12"/></svg></a></footer><script>
+(()=>{
+ const pane=document.getElementById('plan'),zoom=document.getElementById('zoom-map');
+ function fit(){
+  pane.classList.remove('zoom');pane.scrollLeft=0;
+  zoom.textContent='Zoom in';zoom.setAttribute('aria-pressed','false');
+ }
+ function show(){fit();floorMap.scrollIntoView({block:'center'})}
+ zoom.onclick=()=>{
+  if(pane.classList.contains('zoom'))return fit();
+  pane.classList.add('zoom');zoom.textContent='Fit entire floor';zoom.setAttribute('aria-pressed','true');
+  requestAnimationFrame(()=>{
+    const doc=floorMap.contentDocument;
+    const target=doc?.querySelector('#neu-position-overlay')||doc?.querySelector('[data-room-id][aria-pressed=true]');
+    const box=target?.getBoundingClientRect();
+    pane.scrollLeft=(box?box.x+box.width/2:pane.scrollWidth/2)-pane.clientWidth/2;
+  });
+ };
+ floorButtons.forEach(btn=>btn.addEventListener('click',fit));
+ searchForm.addEventListener('submit',fit);
+ roomList.addEventListener('click',fit);
+ showMyPositionButton.addEventListener('click',show);
+ if(confirmedPosition){
+  const summary=document.createElement('div');summary.id='qr-summary';
+  summary.textContent=confirmedPosition.id+' · '+confirmedPosition.description+' · '+floorNames[confirmedPosition.floor];
+  const jump=document.createElement('a');jump.href='#plan';jump.textContent='Show my checkpoint on the map ↓';
+  jump.onclick=e=>{e.preventDefault();showMyPositionButton.click()};
+  summary.append(jump);document.querySelector('.classroom-selection').before(summary);
+ }
+})();
+</script></body></html>
